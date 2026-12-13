@@ -111,13 +111,41 @@ async function connect(card, number, signal) {
   await start();
 }
 
-function watch({ channels: allowed, until }) {
+function watch({ channels: allowed, until, mode }) {
   stop();
   current = new AbortController();
   entry.hidden = true;
   viewer.hidden = logout.hidden = false;
   byId("title").focus();
   expiry = setTimeout(() => signIn("La sesión terminó. Vuelve a ingresar."), Math.max(0, until - Date.now()));
+  if (mode === "operator") {
+    const signal = current.signal;
+    const frame = document.createElement("iframe");
+    frame.title = "Cámaras en vivo";
+    frame.allowFullscreen = true;
+    frame.src = "/monitor.html";
+    frame.height = "850";
+    const expired = () => signIn("La sesión terminó. Vuelve a ingresar.");
+    window.addEventListener("message", event => {
+      if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
+      if (event.data?.expired) return expired();
+      if (event.data?.scroll) frame.scrollIntoView({block:"start"});
+      const h = event.data?.height;
+      if (Number.isInteger(h) && h > 0 && h < 12000) frame.height = String(h);
+    },{signal});
+    channels.append(frame);
+    const verify = async () => {
+      try {
+        const res = await fetch(api, {cache:"no-store",signal:AbortSignal.timeout(10000)});
+        const state = await res.json();
+        if (!signal.aborted && !state.channels?.length) expired();
+      } catch { /* a transient network error does not imply logout */ }
+    };
+    const timer = setInterval(verify,60000);
+    signal.addEventListener("abort",()=>clearInterval(timer),{once:true});
+    window.addEventListener("focus",verify,{signal});
+    return;
+  }
   for (const number of allowed) {
     const card = byId("channel").content.firstElementChild.cloneNode(true);
     const title = "Cámara " + number;

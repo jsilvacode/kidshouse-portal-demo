@@ -1,3 +1,4 @@
+import { globalAccess } from "../lib/global.mjs";
 import { FAMILY, inventory, authorize, checked, getAddress } from "../lib/hik.mjs";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
@@ -85,6 +86,7 @@ async function media(res, cfg, session, url, channel) {
 }
 
 export default async function handler(req, res) {
+  if (process.env.KH_GLOBAL_V1) return globalAccess(req,res);
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
   res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
   res.setHeader("X-Content-Type-Options", "nosniff");

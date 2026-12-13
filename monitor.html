@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Kids House · Monitor privado</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/camaras.css">
+  <script type="module" src="/monitor.js"></script>
+</head>
+<body class="monitor">
+  <main id="channels"></main>
+  <template id="feed">
+    <article class="channel">
+      <header><h2></h2><span role="status">Conectando…</span></header>
+      <div class="picture"></div>
+      <footer><button class="text-action retry" type="button" hidden>Reconectar</button>
+        <button class="text-action expand" type="button">Ampliar</button></footer>
+    </article>
+  </template>
+</body>
+</html>

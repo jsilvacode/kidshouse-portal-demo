@@ -16,3 +16,18 @@
 .channel video { display: block; width: 100%; background: #132622; aspect-ratio: 16/9; }
 .channel button { margin: .8rem; }
 .channel video[src=""], .channel video:not([src]) { object-fit: fill; }
+#channels:has(iframe) { display: block; }
+#channels iframe { width: 100%; border: 0; display: block; }
+body.monitor { min-height: 0; display: block; }
+.monitor #channels { margin: 0; }
+.monitor .channel { min-width: 0; }
+.monitor .picture { width: 100%; aspect-ratio: 16/9; background: #132622; overflow: hidden; }
+.monitor .picture > div, .monitor .picture canvas { width: 100% !important; height: 100% !important; }
+.monitor footer { display: flex; justify-content: flex-end; align-items: center; }
+.monitor footer button { margin: 0; padding: .7rem 1rem; }
+.monitor footer .retry { margin-right:auto; }
+.monitor .single .channel:not(.solo) { display: none; }
+.monitor #channels.single { grid-template-columns: 1fr; }
+.monitor .channel:fullscreen { display:flex; flex-direction:column; align-items:center; justify-content:center; border:0; border-radius:0; }
+.monitor .channel:fullscreen .picture { width:min(100vw, calc((100vh - 8rem) * 16 / 9)); }
+.monitor .channel:fullscreen header { width:100%; }

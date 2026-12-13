@@ -1,5 +1,8 @@
 {
   "private": true,
   "type": "module",
-  "dependencies": { "hls.js": "1.6.16" }
+  "dependencies": {
+    "hls.js": "1.6.16",
+    "ezuikit-js": "9.0.27"
+  }
 }
