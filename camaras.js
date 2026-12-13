@@ -111,14 +111,14 @@ async function connect(card, number, signal) {
   await start();
 }
 
-function watch({ count, until }) {
+function watch({ channels: allowed, until }) {
   stop();
   current = new AbortController();
   entry.hidden = true;
   viewer.hidden = logout.hidden = false;
   byId("title").focus();
   expiry = setTimeout(() => signIn("La sesión terminó. Vuelve a ingresar."), Math.max(0, until - Date.now()));
-  for (let number = 1; number <= count; number++) {
+  for (const number of allowed) {
     const card = byId("channel").content.firstElementChild.cloneNode(true);
     const title = "Cámara " + number;
     card.querySelector("h2").textContent = title;
@@ -136,7 +136,7 @@ async function check() {
     const result = await fetch(api, { cache: "no-store", signal: AbortSignal.timeout(8000) });
     if (!result.ok) throw Error();
     const state = await result.json();
-    if (state.count) return watch(state);
+    if (state.channels?.length) return watch(state);
     if (state.configured) return signIn("");
     notice("La transmisión aún no está habilitada en este portal. Si ya tienes acceso, puedes ver las cámaras en la aplicación Hik-Connect.");
   } catch {

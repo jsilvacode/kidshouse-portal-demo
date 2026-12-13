@@ -1,3 +1,4 @@
+import { FAMILY, inventory, authorize, checked, getAddress } from "../lib/hik.mjs";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 const site = "https://www.kidshouse.cl";
@@ -7,13 +8,11 @@ const digest = value => createHash("sha256").update(value).digest();
 
 function config() {
   const { HIK_APP_KEY: appKey, HIK_SECRET_KEY: secretKey, HIK_DEVICE_SERIAL: deviceSerial,
-    HIK_CAMERA_IDS, KH_VIEWER: user, KH_PASSWORD_SHA256: hash, KH_SESSION_KEY: key } = process.env;
-  const ids = HIK_CAMERA_IDS?.split(",").map(id => id.trim());
+    HIK_DEVICE_CODE: code, KH_VIEWER: user, KH_PASSWORD_SHA256: hash, KH_SESSION_KEY: key } = process.env;
   if (!appKey || !secretKey || !deviceSerial || !user || !/^[a-f0-9]{64}$/.test(hash)
-      || !key || key.length < 32 || !ids?.length || ids.length > 4
-      || !ids.every(id => /^[a-zA-Z0-9_-]{1,64}$/.test(id))) return null;
-  return { appKey, secretKey, deviceSerial, ids, user, hash,
-    key: digest(JSON.stringify([key, user, hash, deviceSerial, ids])) };
+      || !key || key.length < 32 || !code) return null;
+  return { appKey, secretKey, deviceSerial, code, user, hash,
+    key: digest(JSON.stringify([key, user, hash, deviceSerial, FAMILY])) };
 }
 
 // Bind each encrypted media locator to the authenticated browser session.
@@ -37,44 +36,27 @@ function open(config, context, value) {
   } catch { return null; }
 }
 
-function checked(value, media = false) {
-  const url = new URL(value);
-  const allowed = media ? ["hikcentralconnect.com", "hik-connect.com", "hikvision.com", "ezvizlife.com"]
-    : ["hikcentralconnect.com"];
-  if (url.protocol !== "https:" || url.port || url.username || url.password
-      || !allowed.some(name => url.hostname.endsWith("." + name))) throw Error("Unexpected provider");
-  return url;
-}
-
-async function call(base, path, body, token) {
-  const response = await fetch(new URL("/api/hccgw/" + path, checked(base)), {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
-    headers: { "Content-Type": "application/json", ...(token && { Token: token }) },
-    body: JSON.stringify(body)
-  });
-  if (!response.ok) throw Error("Provider unavailable");
-  const result = await response.json();
-  if (String(result.errorCode) !== "0" || !result.data) throw Error("Provider rejected request");
-  return result.data;
-}
-
-let auth;
-async function liveURL({ appKey, secretKey, deviceSerial, ids }, index) {
-  if (!auth) {
-    auth = call("https://isa.hikcentralconnect.com", "platform/v1/token/get", { appKey, secretKey });
+let source;
+async function liveURL(cfg, channel) {
+  if (!FAMILY.includes(channel)) throw Error("Forbidden");
+  if (!source || source.until < Date.now()) {
+    const promise = authorize(cfg).then(async auth => ({
+      auth, cameras: await inventory(auth, cfg.deviceSerial)
+    }));
+    source = { promise, until: Date.now() + 60000 };
   }
+  const pending = source;
   try {
-    const { areaDomain, accessToken, expireTime } = await auth;
-    if (!accessToken || !areaDomain) throw Error("Missing authorization");
-    if (Number(expireTime) * 1000 < Date.now() + 60000) auth = null;
-    const { playUrl } = await call(areaDomain, "video/v1/live/address/get", {
-      deviceSerial, resourceId: ids[index], type: "1", protocol: 2, quality: 2, expireTime: lifetime
-    }, accessToken);
-    return checked(playUrl, true);
-  } catch (err) { auth = null; throw err; }
+    const { auth, cameras } = await pending.promise;
+    const href = await getAddress(auth,cfg.deviceSerial,cameras,channel,cfg.code);
+    return checked(href, true);
+  } catch (err) {
+    if (source === pending && !err.message.startsWith("Hikvision EVZ")) source = null;
+    throw err;
+  }
 }
 
-async function media(res, cfg, session, url) {
+async function media(res, cfg, session, url, channel) {
   const upstream = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10000) });
   if (!upstream.ok) throw Error("Stream unavailable");
   const data = Buffer.from(await upstream.arrayBuffer());
@@ -82,7 +64,7 @@ async function media(res, cfg, session, url) {
   if (data.subarray(0, 7).toString() === "#EXTM3U") {
     function protect(path) {
       const href = checked(new URL(path, url), true).href;
-      return "/api/camaras?media=" + seal(cfg, session.id, { href, until: session.until });
+      return "/api/camaras?media=" + seal(cfg, session.id, { channel, href, until: session.until });
     }
     const lines = data.toString().split(/\r?\n/);
     if (lines.includes("#EXT-X-ENDLIST")) throw Error("Stream ended");
@@ -126,22 +108,23 @@ export default async function handler(req, res) {
         || !timingSafeEqual(digest(password), Buffer.from(cfg.hash, "hex")) || username !== cfg.user) return reply(401);
     const until = Date.now() + lifetime * 1000;
     setCookie(seal(cfg, "login", { until, id: randomBytes(24).toString("hex") }));
-    return reply(200, { count: cfg.ids.length, until });
+    return reply(200, { channels: FAMILY, until });
   }
   if (req.method !== "GET") return reply(405);
   const value = req.headers.cookie?.split(/;\s*/).find(item => item.startsWith(cookie + "="));
   const session = cfg && open(cfg, "login", value?.slice(cookie.length + 1));
-  if (!query.size) return reply(200, { configured: !!cfg, count: session ? cfg.ids.length : 0, until: session?.until });
+  if (!query.size) return reply(200, { configured: !!cfg, channels: session ? FAMILY : [], until: session?.until });
   if (!session) return reply(401);
   try {
+    if (query.size !== 1) return reply(400);
     if (query.has("media")) {
       const item = open(cfg, session.id, query.get("media"));
-      if (!item) return reply(403);
-      return await media(res, cfg, session, checked(item.href, true));
+      if (!item || !FAMILY.includes(item.channel)) return reply(403);
+      return await media(res, cfg, session, checked(item.href, true), item.channel);
     }
-    const channel = query.get("channel");
-    if (!/^[1-4]$/.test(channel) || channel > cfg.ids.length) return reply(404);
-    const href = (await liveURL(cfg, Number(channel) - 1)).href;
-    return reply(200, { playlist: "/api/camaras?media=" + seal(cfg, session.id, { href, until: session.until }) });
+    const channel = FAMILY.find(n => String(n) === query.get("channel"));
+    if (!channel) return reply(404);
+    const href = (await liveURL(cfg, channel)).href;
+    return reply(200, { playlist: "/api/camaras?media=" + seal(cfg, session.id, { channel, href, until: session.until }) });
   } catch { return reply(502); }
 }
