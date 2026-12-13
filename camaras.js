@@ -28,6 +28,10 @@ function stop() {
   current?.abort();
   clearTimeout(expiry);
   channels.replaceChildren();
+  byId("kh-panel").replaceChildren();
+  byId("kh-nav").hidden = byId("kh-panel").hidden = true;
+  byId("kh-who").textContent = "";
+  channels.hidden = false;
   viewer.hidden = logout.hidden = true;
   entry.hidden = false;
 }
@@ -111,7 +115,7 @@ async function connect(card, number, signal) {
   await start();
 }
 
-function watch({ channels: allowed, until, mode }) {
+function watch({ channels: allowed, until, mode, username }) {
   stop();
   current = new AbortController();
   entry.hidden = true;
@@ -133,12 +137,42 @@ function watch({ channels: allowed, until, mode }) {
       const h = event.data?.height;
       if (Number.isInteger(h) && h > 0 && h < 12000) frame.height = String(h);
     },{signal});
-    channels.append(frame);
+    const live = byId("kh-live"), admin = byId("kh-admin"), panel = byId("kh-panel");
+    let editing;
+    function choose(showPanel) {
+      byId("title").textContent = showPanel ? "Administración" : "Cámaras en vivo";
+      live.setAttribute("aria-pressed", String(!showPanel));
+      admin.setAttribute("aria-pressed", String(showPanel));
+      panel.hidden = !showPanel;
+      channels.hidden = showPanel;
+    }
+    const showCameras = () => {
+      editing?.abort();
+      panel.replaceChildren();
+      choose(false);
+      if(!frame.isConnected) channels.append(frame);
+    };
+    live.addEventListener("click",showCameras,{signal});
+    admin.addEventListener("click",async()=>{
+      if(!panel.hidden)return;
+      channels.replaceChildren();
+      choose(true);
+      editing=new AbortController();
+      const scope=AbortSignal.any([editing.signal,signal]);
+      panel.textContent="Cargando administración…";
+      try {
+        const {management}=await import("/management.js");
+        if(!scope.aborted)await management(panel,scope,expired,username);
+      } catch { if(!scope.aborted) panel.textContent="No pudimos abrir la administración. Vuelve a Cámaras e inténtalo otra vez."; }
+    },{signal});
+    byId("kh-who").textContent=username+" · Admin";
+    byId("kh-nav").hidden=false;
+    showCameras();
     const verify = async () => {
       try {
         const res = await fetch(api, {cache:"no-store",signal:AbortSignal.timeout(10000)});
         const state = await res.json();
-        if (!signal.aborted && !state.channels?.length) expired();
+        if (!signal.aborted && res.ok && (!state.channels?.length || state.username !== username)) expired();
       } catch { /* a transient network error does not imply logout */ }
     };
     const timer = setInterval(verify,60000);
@@ -166,7 +200,7 @@ async function check() {
     const state = await result.json();
     if (state.channels?.length) return watch(state);
     if (state.configured) return signIn("");
-    notice("La transmisión aún no está habilitada en este portal. Si ya tienes acceso, puedes ver las cámaras en la aplicación Hik-Connect.");
+    notice("No pudimos abrir el acceso. Inténtalo nuevamente.");
   } catch {
     notice("No pudimos consultar el servicio de cámaras. Vuelve a intentarlo en unos minutos.");
   }
@@ -185,7 +219,7 @@ login.addEventListener("submit", async event => {
   try {
     const result = await post("", Object.fromEntries(new FormData(login)));
     if (result.ok) return watch(await result.json());
-    notice(result.status === 401 ? "Revisa el usuario y la contraseña del portal." : "Ingreso no disponible. Inténtalo más tarde.");
+    notice(result.status === 429 ? "Demasiados intentos. Vuelve a intentarlo en diez minutos." : result.status === 401 ? "Revisa el usuario y la contraseña del portal." : "Ingreso no disponible. Inténtalo más tarde.");
   } catch { notice("No se pudo iniciar sesión. Comprueba tu conexión."); }
   finally { login.reset(); button.disabled = false; }
 });

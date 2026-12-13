@@ -31,3 +31,21 @@ body.monitor { min-height: 0; display: block; }
 .monitor .channel:fullscreen { display:flex; flex-direction:column; align-items:center; justify-content:center; border:0; border-radius:0; }
 .monitor .channel:fullscreen .picture { width:min(100vw, calc((100vh - 8rem) * 16 / 9)); }
 .monitor .channel:fullscreen header { width:100%; }
+#hero-title { margin-bottom: 1.5rem; }
+.kh-bar, #kh-nav, .kh-tabs, .kh-actions, .kh-sync { display:flex; align-items:center; gap:.7rem; flex-wrap:wrap; }
+.kh-bar, .kh-sync { justify-content:space-between; }
+#kh-nav button, .kh-tabs button { border:1px solid var(--line); padding:.65rem 1rem; background:var(--paper); border-radius:2rem; font-weight:800; cursor:pointer; color:var(--forest); }
+#kh-nav [aria-pressed="true"], .kh-tabs [aria-pressed="true"] { background:var(--forest); color:white; }
+#kh-who,.kh-sync,.kh-content small { font-size:.92rem; color:var(--muted); }
+.kh-tabs { margin:1.5rem 0 1rem; }
+.kh-feedback:not(:empty) { padding:.8rem 1rem; border-left:4px solid var(--honey); margin-top:1rem; background:var(--paper); }
+.kh-content { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); gap:1.25rem; align-items:start; margin-top:1.3rem; }
+.kh-editor,.kh-list { border:1px solid var(--line); border-radius:1.2rem; background:var(--paper); display:grid; gap:1rem; padding:clamp(1rem,3vw,2rem); }
+.kh-content h3 { font:750 1.5rem var(--display); margin:0; }
+.kh-list article { display:grid; gap:.25rem; padding-top:.85rem; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.kh-editor fieldset { border:0; padding:0; margin:0; display:flex; flex-wrap:wrap; gap:.6rem; min-width:0; }
+.kh-editor legend { font-weight:800; margin-bottom:.45rem; }
+.kh-editor fieldset label { background:var(--background); padding:.5rem; cursor:pointer; border-radius:.6rem; overflow-wrap:anywhere; }
+.kh-editor input[type=checkbox] { accent-color:var(--forest); margin-right:.4rem; }
+.kh-editor .field,.kh-editor select { min-width:0; }
+@media(max-width:48rem){.kh-content { grid-template-columns:1fr; } .kh-bar h1 { font-size:2.2rem; } #kh-nav{gap:.4rem} #kh-who {width:100%;} }

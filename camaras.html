@@ -39,7 +39,6 @@
       <div class="shell hero-inner">
         <section class="hero-copy" aria-labelledby="hero-title">
           <h1 id="hero-title">Portal de<br> <span>familias</span></h1>
-          <p class="hero-description">Acceso privado para el operador de Kids House.</p>
           <div class="entry-form">
             <p class="notice" id="message" role="status">Consultando disponibilidad…</p>
             <form class="sign-in-fields" id="login" method="post" action="/api/camaras" hidden>
@@ -52,7 +51,6 @@
               <button class="button button-primary" type="submit">Ingresar</button>
             </form>
             <div id="fallback" hidden>
-              <a class="button button-primary" href="https://www.hik-connect.com/" target="_blank" rel="noopener noreferrer">Abrir Hik-Connect <span aria-hidden="true">↗</span></a>
               <button class="text-action" type="button" id="retry">Volver a comprobar</button>
             </div>
             <noscript>Activa JavaScript para consultar las cámaras.</noscript>
@@ -61,7 +59,15 @@
       </div>
     </div>
     <section class="shell live-review" id="viewer" aria-labelledby="title" hidden>
-      <h1 id="title" tabindex="-1">Cámaras en vivo</h1>
+      <div class="kh-bar">
+        <h1 id="title" tabindex="-1">Cámaras en vivo</h1>
+        <nav id="kh-nav" aria-label="Panel de administración" hidden>
+          <span id="kh-who"></span>
+          <button type="button" id="kh-live" aria-pressed="true">Cámaras</button>
+          <button type="button" id="kh-admin" aria-pressed="false">Administración</button>
+        </nav>
+      </div>
+      <section id="kh-panel" aria-label="Configuración de Kids House" hidden></section>
       <div id="channels"></div>
     </section>
     <template id="channel">
