@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 mkdirSync("dist", { recursive: true });
-for (const name of ["assets", "styles.css", "camaras.html", "camaras.js", "camaras.css",
+for (const name of ["assets", "styles.css", "camaras.html", "camaras.js", "camaras.css", "prueba-local.js",
   "account.js", "admin.js", "dashboard.js", "portal.js", "presence.js", "records.js", "viewer.js"]) {
   cpSync(name, "dist/" + name, { recursive: true });
 }

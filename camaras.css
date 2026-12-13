@@ -15,3 +15,4 @@
 .channel .playing { color: #156446; }
 .channel video { display: block; width: 100%; background: #132622; aspect-ratio: 16/9; }
 .channel button { margin: .8rem; }
+.channel video[src=""], .channel video:not([src]) { object-fit: fill; }

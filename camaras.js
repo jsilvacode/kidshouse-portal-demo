@@ -177,4 +177,18 @@ logout.addEventListener("click", async () => {
 byId("retry").addEventListener("click", check);
 window.addEventListener("pagehide", stop);
 window.addEventListener("pageshow", event => { if (event.persisted) check(); });
-check();
+
+if (location.hash === "#prueba-local" && window.opener && location.origin === "https://www.kidshouse.cl") {
+  history.replaceState(null, "", location.pathname);
+  const finish = () => {
+    byId("title").textContent = "Cámaras";
+    logout.textContent = "Cerrar sesión";
+    stop();
+    fallback.hidden = false;
+    notice("Prueba local finalizada. Para repetirla, vuelve a la ventana de verificación.");
+  };
+  try {
+    const { localPreview } = await import("/prueba-local.js");
+    localPreview({entry,viewer,channels,logout,title:byId("title"),template:byId("channel"),finish});
+  } catch { finish(); }
+} else check();
