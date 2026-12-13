@@ -84,6 +84,7 @@ async function start(card,request,delayMs=0) {
       if(!active())return;
       clearTimeout(card.timer);
       card.failures=0;
+      if (card.slot.clientWidth) player.resize(card.slot.clientWidth,card.slot.clientHeight);
       status(card,"En vivo",true);
       let previous, changed=Date.now();
       async function monitor() {
@@ -116,8 +117,14 @@ for(const channel of [3,4,5,6,7,8,10]) {
     retry:el.querySelector(".retry"),generation:0,failures:0};
   el.querySelector("h2").textContent="Cámara "+channel;
   card.retry.addEventListener("click",()=>retry(card));
-  const expand=el.querySelector(".expand");
+  const expand=el.querySelector(".zoom-feed");
   expand.addEventListener("click",async()=>{
+    if (el.classList.contains("solo")) {
+      el.classList.remove("solo");
+      channels.classList.remove("single");
+      expand.textContent="Ampliar";
+      return;
+    }
     if(document.fullscreenElement) return document.exitFullscreen();
     if(el.requestFullscreen) {
       try { await el.requestFullscreen(); return; } catch { /* browser without fullscreen */ }
@@ -128,6 +135,10 @@ for(const channel of [3,4,5,6,7,8,10]) {
     if(solo) signalParent({scroll:true});
   });
   el.addEventListener("fullscreenchange",()=>{expand.textContent=document.fullscreenElement?"Reducir":"Ampliar";});
+  new ResizeObserver(()=>{
+    const {clientWidth:w,clientHeight:h}=card.slot;
+    if(running && card.player && w>0 && h>0)card.player.resize(w,h);
+  }).observe(card.slot);
   channels.append(el);
   cards.set(channel,card);
 }

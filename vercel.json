@@ -72,6 +72,33 @@
           "value": "default-src 'self' blob: 'unsafe-eval'; connect-src 'self' blob: https://*.ezvizlife.com:* wss://*.ezvizlife.com:*"
         }
       ]
+    },
+    {
+      "source": "/camaras",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    },
+    {
+      "source": "/camaras.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    },
+    {
+      "source": "/monitor.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
     }
   ]
 }
