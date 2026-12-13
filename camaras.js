@@ -1,0 +1,180 @@
+const byId = id => document.getElementById(id);
+const entry = byId("entry");
+const message = byId("message");
+const login = byId("login");
+const fallback = byId("fallback");
+const logout = byId("logout");
+const viewer = byId("viewer");
+const channels = byId("channels");
+const api = "/api/camaras";
+let current;
+let expiry;
+let library;
+
+function loadPlayer() {
+  if (!library) {
+    library = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/hls.js";
+      script.onload = () => resolve(window.Hls);
+      script.onerror = reject;
+      document.head.append(script);
+    }).catch(error => { library = null; throw error; });
+  }
+  return library;
+}
+
+function stop() {
+  current?.abort();
+  clearTimeout(expiry);
+  channels.replaceChildren();
+  viewer.hidden = logout.hidden = true;
+  entry.hidden = false;
+}
+
+function notice(text) {
+  message.hidden = !text;
+  message.textContent = text;
+}
+
+function signIn(text) {
+  stop();
+  notice(text);
+  login.hidden = false;
+  fallback.hidden = true;
+}
+
+async function connect(card, number, signal) {
+  const video = card.querySelector("video");
+  const status = card.querySelector("span");
+  const retry = card.querySelector("button");
+  let player;
+  let last = 0;
+  const show = (text, playing = false) => {
+    status.textContent = text;
+    status.classList.toggle("playing", playing);
+  };
+  const reset = () => {
+    player?.destroy();
+    player = null;
+    video.removeAttribute("src");
+    video.load();
+  };
+  const failed = () => {
+    if (signal.aborted || !retry.hidden) return;
+    retry.hidden = false;
+    reset();
+    show("Sin señal");
+  };
+  const start = async () => {
+    retry.hidden = true;
+    show("Conectando…");
+    try {
+      const result = await fetch(api + "?channel=" + number, { signal });
+      if (signal.aborted) return;
+      if (result.status === 401) return signIn("La sesión terminó. Vuelve a ingresar.");
+      if (!result.ok) return failed();
+      const { playlist } = await result.json();
+      if (signal.aborted) return;
+      if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = playlist;
+      } else {
+        const Hls = await loadPlayer();
+        if (signal.aborted) return;
+        if (!Hls.isSupported()) return show("Navegador incompatible");
+        player = new Hls({ enableWorker: false, backBufferLength: 4, maxBufferLength: 10 });
+        player.on(Hls.Events.ERROR, (_, error) => { if (error.fatal) failed(); });
+        player.loadSource(playlist);
+        player.attachMedia(video);
+      }
+      video.play().catch(error => {
+        if (error.name === "NotAllowedError") show("Pulsa reproducir");
+      });
+    } catch { failed(); }
+  };
+  retry.addEventListener("click", start, { signal });
+  video.addEventListener("error", failed, { signal });
+  video.addEventListener("timeupdate", () => {
+    if (!retry.hidden || video.paused || video.readyState < 2) return;
+    const progress = video.currentTime > last;
+    last = video.currentTime;
+    const live = video.seekable.length && video.seekable.end(video.seekable.length - 1) - last < 20;
+    if (progress) show(live ? "En vivo" : "Reproduciendo", live);
+  }, { signal });
+  for (const event of ["pause", "waiting", "stalled", "seeking"]) {
+    video.addEventListener(event, () => {
+      if (retry.hidden) show(video.paused ? "En pausa" : "Cargando…");
+    }, { signal });
+  }
+  video.addEventListener("ended", failed, { signal });
+  signal.addEventListener("abort", reset, { once: true });
+  await start();
+}
+
+function watch({ count, until }) {
+  stop();
+  current = new AbortController();
+  entry.hidden = true;
+  viewer.hidden = logout.hidden = false;
+  byId("title").focus();
+  expiry = setTimeout(() => signIn("La sesión terminó. Vuelve a ingresar."), Math.max(0, until - Date.now()));
+  for (let number = 1; number <= count; number++) {
+    const card = byId("channel").content.firstElementChild.cloneNode(true);
+    const title = "Cámara " + number;
+    card.querySelector("h2").textContent = title;
+    card.querySelector("video").setAttribute("aria-label", title);
+    channels.append(card);
+    connect(card, number, current.signal);
+  }
+}
+
+async function check() {
+  stop();
+  login.hidden = fallback.hidden = true;
+  notice("Consultando disponibilidad…");
+  try {
+    const result = await fetch(api, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (!result.ok) throw Error();
+    const state = await result.json();
+    if (state.count) return watch(state);
+    if (state.configured) return signIn("");
+    notice("La transmisión aún no está habilitada en este portal. Si ya tienes acceso, puedes ver las cámaras en la aplicación Hik-Connect.");
+  } catch {
+    notice("No pudimos consultar el servicio de cámaras. Vuelve a intentarlo en unos minutos.");
+  }
+  fallback.hidden = false;
+}
+
+const post = (query, body) => fetch(api + query, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  signal: AbortSignal.timeout(10000)
+});
+
+login.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = login.querySelector("button");
+  button.disabled = true;
+  try {
+    const result = await post("", Object.fromEntries(new FormData(login)));
+    if (result.ok) return watch(await result.json());
+    notice(result.status === 401 ? "Revisa el usuario y la contraseña del portal." : "Ingreso no disponible. Inténtalo más tarde.");
+  } catch { notice("No se pudo iniciar sesión. Comprueba tu conexión."); }
+  finally { login.reset(); button.disabled = false; }
+});
+
+logout.addEventListener("click", async () => {
+  stop();
+  login.hidden = true;
+  notice("Cerrando sesión…");
+  try {
+    if (!(await post("?logout", {})).ok) throw Error();
+    signIn("Sesión cerrada.");
+  } catch {
+    notice("No se pudo cerrar la sesión. Vuelve a intentarlo.");
+    logout.hidden = false;
+  }
+});
+byId("retry").addEventListener("click", check);
+window.addEventListener("pagehide", stop);
+window.addEventListener("pageshow", event => { if (event.persisted) check(); });
+check();
