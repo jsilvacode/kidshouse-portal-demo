@@ -197,7 +197,7 @@ export async function management(root,signal,expired,username,section="journeys"
     }
     if(tab==="courses"){
       checks(form,"Jornadas del curso","journeyIds",data.journeys.map(j=>[j.id,slot(j)]),scheduleIds(row));
-      checks(form,"Cámaras permitidas para el curso","channels",channels.map(n=>[n,"Cámara "+n]),row?.channels);
+      checks(form,"Cámaras permitidas para el curso","channels",channels.map(n=>[n,"Cámara "+n]),row?.channels??channels);
       form.append(el("small","Los apoderados solo verán estas cámaras durante la jornada de cada estudiante."));
     }
     if(tab==="students"){

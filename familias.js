@@ -70,6 +70,7 @@ export function familyViewer(root,signal,initial,expired){
     const fail=reason=>{
       if(!current(id))return;
       clear();
+      if(reason==="busy"){status.textContent="Esta cámara está ocupada. Vuelve a intentarlo en unos segundos.";return;}
       status.textContent="No se pudo mantener la señal. Elige la cámara para reintentar."+(reason?" ("+reason+")":"");
     };
     active=new AbortController();

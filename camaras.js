@@ -244,7 +244,7 @@ async function check() {
 
 const post = (query, body) => fetch(api + query, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  signal: AbortSignal.timeout(10000)
+  signal: AbortSignal.timeout(30000)
 });
 
 login.addEventListener("submit", async event => {
