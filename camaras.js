@@ -1,3 +1,4 @@
+import {dashboard} from "./home.js";
 const byId = id => document.getElementById(id);
 const entry = byId("entry");
 const message = byId("message");
@@ -30,7 +31,13 @@ function stop() {
   channels.replaceChildren();
   byId("kh-panel").replaceChildren();
   byId("kh-nav").hidden = byId("kh-panel").hidden = true;
+  byId("kh-home").hidden = byId("kh-day").hidden = byId("kh-who").hidden = true;
   byId("kh-who").textContent = "";
+  byId("title").textContent = "Cámaras en vivo";
+  byId("kh-date").textContent = "";
+  byId("kh-today").replaceChildren();
+  byId("kh-news").textContent = "";
+  for(const label of document.querySelectorAll("[data-total]")) label.textContent="—";
   channels.hidden = false;
   viewer.hidden = logout.hidden = true;
   entry.hidden = false;
@@ -120,7 +127,7 @@ function watch({ channels: allowed, until, mode, username }) {
   current = new AbortController();
   entry.hidden = true;
   viewer.hidden = logout.hidden = false;
-  byId("title").focus();
+  if(mode!=="operator")byId("title").focus();
   expiry = setTimeout(() => signIn("La sesión terminó. Vuelve a ingresar."), Math.max(0, until - Date.now()));
   if (mode === "operator") {
     const signal = current.signal;
@@ -138,36 +145,57 @@ function watch({ channels: allowed, until, mode, username }) {
       if (Number.isInteger(h) && h > 0 && h < 12000) frame.height = String(h);
     },{signal});
     const live = byId("kh-live"), admin = byId("kh-admin"), panel = byId("kh-panel");
-    let editing;
-    function choose(showPanel) {
-      byId("title").textContent = showPanel ? "Administración" : "Cámaras en vivo";
-      live.setAttribute("aria-pressed", String(!showPanel));
-      admin.setAttribute("aria-pressed", String(showPanel));
-      panel.hidden = !showPanel;
-      channels.hidden = showPanel;
-    }
-    const showCameras = () => {
-      editing?.abort();
-      panel.replaceChildren();
-      choose(false);
-      if(!frame.isConnected) channels.append(frame);
-    };
-    live.addEventListener("click",showCameras,{signal});
-    admin.addEventListener("click",async()=>{
-      if(!panel.hidden)return;
+    const home=byId("kh-home"),start=byId("kh-start");
+    let page;
+    function choose(target,title) {
+      page?.abort();
+      page=new AbortController();
       channels.replaceChildren();
-      choose(true);
-      editing=new AbortController();
-      const scope=AbortSignal.any([editing.signal,signal]);
+      panel.replaceChildren();
+      byId("title").textContent=title;
+      for(const btn of [start,live,admin])btn.setAttribute("aria-pressed",String(target===btn));
+      home.hidden=byId("kh-day").hidden=target!==start;
+      panel.hidden=target!==admin;
+      channels.hidden=target!==live;
+      window.scrollTo({top:0,behavior:"instant"});
+      byId("title").focus({preventScroll:true});
+      return AbortSignal.any([page.signal,signal]);
+    }
+    function goHome(){
+      const displayName=username==="criquelme"?"Cindy":username;
+      const scope=choose(start,"¡Hola, ");
+      const name=document.createElement("span");
+      name.textContent=displayName+"!";
+      byId("title").append(name);
+      byId("kh-feed-count").textContent=allowed.length+" cámaras del jardín";
+      dashboard(home,scope,expired);
+    }
+    function showCameras(){
+      if(!channels.hidden)return;
+      choose(live,"Cámaras en vivo");
+      channels.append(frame);
+    }
+    async function showAdmin(section){
+      if(!panel.hidden)return;
+      const scope=choose(admin,"Administración");
       panel.textContent="Cargando administración…";
       try {
         const {management}=await import("/management.js");
-        if(!scope.aborted)await management(panel,scope,expired,username);
-      } catch { if(!scope.aborted) panel.textContent="No pudimos abrir la administración. Vuelve a Cámaras e inténtalo otra vez."; }
-    },{signal});
-    byId("kh-who").textContent=username+" · Admin";
-    byId("kh-nav").hidden=false;
-    showCameras();
+        if(!scope.aborted)await management(panel,scope,expired,username,section);
+      } catch { if(!scope.aborted)panel.textContent="No pudimos abrir la administración. Vuelve a Inicio e inténtalo otra vez."; }
+    }
+    start.addEventListener("click",goHome,{signal});
+    document.querySelector(".brand").addEventListener("click",event=>{event.preventDefault();goHome();},{signal});
+    live.addEventListener("click",showCameras,{signal});
+    byId("open-monitor").addEventListener("click",showCameras,{signal});
+    admin.addEventListener("click",()=>showAdmin("journeys"),{signal});
+    for(const button of home.querySelectorAll("[data-section]")) {
+      button.addEventListener("click",()=>showAdmin(button.dataset.section),{signal});
+    }
+    byId("kh-who").textContent=username==="criquelme"?"CR":"JS";
+    byId("kh-who").title=username+" · Admin";
+    byId("kh-nav").hidden=byId("kh-who").hidden=false;
+    goHome();
     const verify = async () => {
       try {
         const res = await fetch(api, {cache:"no-store",signal:AbortSignal.timeout(10000)});

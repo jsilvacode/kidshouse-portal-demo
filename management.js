@@ -45,8 +45,8 @@ function checks(form,title,key,items,selected=[]){
   }
   form.append(box);
 }
-export async function management(root,signal,expired,username){
-  let state,tab="journeys",busy=false;
+export async function management(root,signal,expired,username,section="journeys"){
+  let state,tab=section,busy=false;
   const nav=el("nav",undefined,"kh-tabs"),content=el("div",undefined,"kh-content");
   const feedback=el("div","","kh-feedback"),stamp=el("small");
   feedback.setAttribute("role","status");
