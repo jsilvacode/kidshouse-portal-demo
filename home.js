@@ -3,11 +3,14 @@ const dateFormat=new Intl.DateTimeFormat("es-CL",{timeZone:zone,weekday:"long",d
 const weekday=new Intl.DateTimeFormat("en-US",{timeZone:zone,weekday:"short"});
 const hour=new Intl.DateTimeFormat("es-CL",{timeZone:zone,hourCycle:"h23",hour:"2-digit",minute:"2-digit"});
 const days=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const localDate=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
 
 export function todaySchedule(journeys,now) {
   const day=days.indexOf(weekday.format(now))+1;
   const clock=hour.format(now);
-  return journeys.filter(j=>j.days.includes(day)).sort((a,b)=>a.start.localeCompare(b.start)).map(j=>({
+  const date=localDate.format(now);
+  return journeys.filter(j=>j.days.includes(day) && (!j.startsOn || j.startsOn<=date) && (!j.endsOn || date<=j.endsOn))
+    .sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end)).map(j=>({
     ...j, phase:clock<j.start?"Próxima":clock<j.end?"En curso":"Finalizada"
   }));
 }

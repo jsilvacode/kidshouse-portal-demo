@@ -2,6 +2,9 @@ const titles={journeys:"Jornadas",courses:"Cursos y permisos",students:"Estudian
 const labels={journeys:"jornada",courses:"curso",students:"estudiante",parents:"apoderado",users:"usuario"};
 const days=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"];
 const channels=[3,4,5,6,7,8,10];
+const scheduleIds=course=>course?.journeyIds??(course?[course.journeyId]:[]);
+const period=j=>j.startsOn?"Del "+j.startsOn.split("-").reverse().join("/")+" al "+j.endsOn.split("-").reverse().join("/"):"";
+const slot=j=>j.start+" – "+j.end+" · "+j.name;
 const el=(tag,text,cls)=>{
   const node=document.createElement(tag);
   if(text!==undefined)node.textContent=text;
@@ -33,6 +36,7 @@ function field(form,title,key,value="",type="text",choices=null){
 }
 function checks(form,title,key,items,selected=[]){
   const box=el("fieldset");
+  if(key==="journeyIds")box.className="kh-options";
   box.append(el("legend",title));
   for(const [id,label] of items){
     const wrapper=el("label"),input=el("input");
@@ -68,6 +72,10 @@ export async function management(root,signal,expired,username,section="journeys"
     try {
       const next=await api();
       if(signal.aborted)return;
+      // Mantener la jornada de cada estudiante al editar cursos antiguos.
+      for(const s of next.data.students){
+        s.journeyId??=next.data.courses.find(c=>c.id===s.courseId)?.journeyId;
+      }
       state=next;
       render();
       message("");
@@ -90,9 +98,9 @@ export async function management(root,signal,expired,username,section="journeys"
   const lookup=(type,id)=>state.data[type].find(item=>item.id===id)?.name||"Sin asignar";
   function description(item) {
     switch(tab){
-      case "journeys":return item.days.map(n=>days[n-1]).join(" · ")+" · "+item.start+" a "+item.end;
-      case "courses":return lookup("journeys",item.journeyId)+" · "+(item.channels.length?"Cámaras "+item.channels.join(", "):"Sin cámaras");
-      case "students":return lookup("courses",item.courseId);
+      case "journeys":return [item.start+" – "+item.end,item.days.join()==="1,2,3,4,5"?"Lunes a viernes":item.days.map(n=>days[n-1]).join(", "),period(item)].filter(Boolean).join(" · ");
+      case "courses":return item.channels.length?"Cámaras "+item.channels.join(", "):"Sin cámaras asignadas";
+      case "students":return lookup("courses",item.courseId)+" · "+lookup("journeys",item.journeyId);
       case "parents":return item.email+" · "+(item.studentIds.map(id=>lookup("students",id)).join(", ")||"Sin estudiantes");
       case "users":return lookup("parents",item.parentId)+(item.paused?" · Suspendido":" · Pendiente de habilitación");
     }
@@ -145,7 +153,15 @@ export async function management(root,signal,expired,username,section="journeys"
         actions.replaceChildren(ok,button("Cancelar",()=>render(row)));
       });
       actions.append(edit,remove);
-      box.append(el("strong",item.name),el("small",description(item)),actions);
+      box.append(el("strong",item.name));
+      if(tab==="courses"){
+        const slots=el("ul",undefined,"kh-slots");
+        for(const j of data.journeys.filter(j=>scheduleIds(item).includes(j.id))){
+          slots.append(el("li",slot(j)));
+        }
+        box.append(slots);
+      }
+      box.append(el("small",description(item)),actions);
       list.append(box);
     }
     const required={courses:"journeys",students:"courses",users:"parents"}[tab];
@@ -157,17 +173,39 @@ export async function management(root,signal,expired,username,section="journeys"
     form.append(el("h3",(row?"Editar ":"Agregar ")+labels[tab]));
     const name=field(form,tab==="users"?"Nombre de usuario":"Nombre","name",row?.name);
     if(tab==="journeys"){
-      field(form,"Hora de inicio","start",row?.start,"time");
-      field(form,"Hora de término","end",row?.end,"time");
+      const times=el("div",undefined,"kh-pair");
+      field(times,"Hora de inicio","start",row?.start,"time");
+      field(times,"Hora de término","end",row?.end,"time");
+      form.append(times);
       checks(form,"Días de la semana","days",days.map((d,i)=>[i+1,d]),row?.days??[1,2,3,4,5]);
-      form.append(el("small","Horario de Santiago de Chile."));
+      const dates=el("div",undefined,"kh-pair");
+      field(dates,"Desde","startsOn",row?.startsOn,"date").required=false;
+      field(dates,"Hasta","endsOn",row?.endsOn,"date").required=false;
+      form.append(dates,el("small","Hora de Santiago de Chile. Deja ambas fechas en blanco para una jornada permanente."));
     }
     if(tab==="courses"){
-      field(form,"Jornada","journeyId",row?.journeyId,"text",data.journeys);
+      checks(form,"Jornadas del curso","journeyIds",data.journeys.map(j=>[j.id,slot(j)]),scheduleIds(row));
       checks(form,"Cámaras permitidas para el curso","channels",channels.map(n=>[n,"Cámara "+n]),row?.channels);
       form.append(el("small","Estos permisos se aplicarán al habilitar el acceso familiar."));
     }
-    if(tab==="students")field(form,"Curso","courseId",row?.courseId,"text",data.courses);
+    if(tab==="students"){
+      const course=field(form,"Curso o grupo","courseId",row?.courseId,"text",data.courses);
+      const journey=field(form,"Jornada","journeyId","","text",[]);
+      const hint=el("small");
+      form.append(hint);
+      const showPeriod=()=>{hint.textContent=period(data.journeys.find(j=>j.id===journey.value)??{});};
+      function populate(){
+        const ids=scheduleIds(data.courses.find(c=>c.id===course.value));
+        journey.disabled=!ids.length;
+        journey.replaceChildren(new Option(ids.length?"Selecciona una jornada":"Selecciona primero el grupo",""));
+        for(const j of data.journeys.filter(j=>ids.includes(j.id)))journey.add(new Option(slot(j),j.id));
+        journey.value=ids.length===1?ids[0]:course.value===row?.courseId?row.journeyId:"";
+        showPeriod();
+      }
+      course.addEventListener("change",populate);
+      journey.addEventListener("change",showPeriod);
+      populate();
+    }
     if(tab==="parents"){
       field(form,"Correo electrónico","email",row?.email,"email");
       if(data.students.length)checks(form,"Estudiantes vinculados","studentIds",data.students.map(s=>[s.id,s.name+" · "+lookup("courses",s.courseId)]),row?.studentIds);
@@ -187,9 +225,22 @@ export async function management(root,signal,expired,username,section="journeys"
       event.preventDefault();
       const fd=new FormData(form);
       const item={...Object.fromEntries(fd),id:row?.id??crypto.randomUUID()};
-      for(const key of ["channels","days","studentIds"]) item[key]=fd.getAll(key).map(v=>key==="studentIds"?v:Number(v));
-      item.paused=fd.has("paused");
-      if(tab==="journeys" && (!item.days.length||item.end<=item.start))return message("Selecciona los días y una hora de término posterior al inicio.");
+      if(tab==="parents")item.studentIds=fd.getAll("studentIds");
+      if(tab==="users")item.paused=fd.has("paused");
+      if(tab==="journeys"){
+        item.days=fd.getAll("days").map(Number);
+        if(!item.days.length||item.end<=item.start)return message("Selecciona los días y una hora de término posterior al inicio.");
+        if(!item.startsOn && !item.endsOn){delete item.startsOn;delete item.endsOn;}
+        else if(!item.startsOn || !item.endsOn || item.endsOn<item.startsOn)return message("Completa ambas fechas en orden o deja las dos en blanco.");
+      }
+      if(tab==="courses"){
+        item.channels=fd.getAll("channels").map(Number);
+        item.journeyIds=fd.getAll("journeyIds");
+        if(!item.journeyIds.length)return message("Selecciona al menos una jornada para el curso.");
+        if(data.students.some(s=>s.courseId===item.id && !item.journeyIds.includes(s.journeyId))){
+          return message("Hay estudiantes inscritos en una jornada que quitaste. Cambia su inscripción primero.");
+        }
+      }
       save({...data,[tab]:row?items.map(i=>i.id===row.id?item:i):[...items,item]});
     });
   }
