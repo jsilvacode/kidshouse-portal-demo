@@ -185,3 +185,15 @@ body:has(#kh-nav:not([hidden]))::after {
   #kh-today strong { grid-area:1/1/2/3; font-size:.98rem; }
   #kh-today span { font-variant-numeric:tabular-nums; }
 }
+
+body:has(.kh-family) { background:#fbefdd url("/assets/mural-portada.jpg") left top / max(248vw,235vh) auto repeat-y; }
+#channels:has(.kh-family) { display:block; }
+.kh-family { max-width:54rem; padding:clamp(.85rem,3vw,2rem); margin:auto; }
+.kh-family .kh-actions { gap:.55rem; }
+.kh-family button { margin:0; }
+.kh-family .button { padding:.8rem 1rem; font-size:.95rem; min-height:2.8rem; background:#dcebd5; color:var(--forest); }
+.kh-family .button[aria-pressed=true] { color:white; background:#174640; }
+.kh-family .text-action { margin-top:1rem; min-height:2.75rem; }
+.kh-family .notice { margin:0; }
+.kh-period { font-weight:750; color:#85384b; }
+.kh-live-picture { display:block; width:100%; aspect-ratio:16/9; border-radius:1rem; margin-top:1rem; }

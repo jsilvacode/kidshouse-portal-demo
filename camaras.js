@@ -1,3 +1,4 @@
+import {familyViewer} from "./familias.js";
 import {dashboard} from "./home.js";
 const byId = id => document.getElementById(id);
 const entry = byId("entry");
@@ -122,13 +123,18 @@ async function connect(card, number, signal) {
   await start();
 }
 
-function watch({ channels: allowed, until, mode, username }) {
+function watch(state) {
+  const {channels:allowed,until,mode,username}=state;
   stop();
   current = new AbortController();
   entry.hidden = true;
   viewer.hidden = logout.hidden = false;
   if(mode!=="operator")byId("title").focus();
-  expiry = setTimeout(() => signIn("La sesión terminó. Vuelve a ingresar."), Math.max(0, until - Date.now()));
+  expiry = setTimeout(() => signIn("La sesión terminó. Vuelve a ingresar."), Math.max(0, until - (state.now??Date.now())));
+  if(mode==="family"){
+    familyViewer(channels,current.signal,state,()=>signIn("La sesión terminó. Vuelve a ingresar."));
+    return;
+  }
   if (mode === "operator") {
     const signal = current.signal;
     const frame = document.createElement("iframe");
@@ -224,9 +230,10 @@ async function check() {
   notice("Consultando disponibilidad…");
   try {
     const result = await fetch(api, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (result.status===401)return signIn("La sesión terminó. Vuelve a ingresar.");
     if (!result.ok) throw Error();
     const state = await result.json();
-    if (state.channels?.length) return watch(state);
+    if (state.mode==="family" || state.channels?.length) return watch(state);
     if (state.configured) return signIn("");
     notice("No pudimos abrir el acceso. Inténtalo nuevamente.");
   } catch {

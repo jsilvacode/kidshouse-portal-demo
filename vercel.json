@@ -100,5 +100,11 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/camaras.js": {
+      "maxDuration": 150,
+      "includeFiles": "node_modules/{@sparticuz/chromium/bin/**,ezuikit-js/ezuikit.js,ezuikit-js/ezuikit_static/**}"
+    }
+  }
 }

@@ -82,12 +82,12 @@ export async function management(root,signal,expired,username,section="journeys"
     } catch {message("No se pudieron cargar los registros. Pulsa Actualizar.");}
     finally{busy=false;}
   };
-  const save=async data=>{
+  const save=async (data,activate)=>{
     if(busy||signal.aborted)return;
     busy=true;
     message("Guardando…");
     try {
-      const next=await api("plan",{revision:state.revision,data});
+      const next=await api("plan",{revision:state.revision,data,activate});
       if(signal.aborted)return;
       state=next;
       render();
@@ -102,7 +102,7 @@ export async function management(root,signal,expired,username,section="journeys"
       case "courses":return item.channels.length?"Cámaras "+item.channels.join(", "):"Sin cámaras asignadas";
       case "students":return lookup("courses",item.courseId)+" · "+lookup("journeys",item.journeyId);
       case "parents":return item.email+" · "+(item.studentIds.map(id=>lookup("students",id)).join(", ")||"Sin estudiantes");
-      case "users":return lookup("parents",item.parentId)+(item.paused?" · Suspendido":" · Pendiente de habilitación");
+      case "users":return lookup("parents",item.parentId)+(item.paused?" · Suspendido":state.enabled?.includes(item.id)?" · Habilitado según matrícula":" · Sin clave");
     }
   }
   function profile(form){
@@ -161,6 +161,18 @@ export async function management(root,signal,expired,username,section="journeys"
         }
         box.append(slots);
       }
+      if(tab==="parents" || tab==="users"){
+        const parent=tab==="parents"?item:data.parents.find(p=>p.id===item.parentId);
+        const slots=el("ul",undefined,"kh-slots");
+        for(const s of data.students.filter(s=>parent?.studentIds.includes(s.id))){
+          const c=data.courses.find(c=>c.id===s.courseId);
+          const j=data.journeys.find(j=>j.id===(s.journeyId??c?.journeyId));
+          if(!j||!c)continue;
+          slots.append(el("li",[s.name,slot(j),j.days.map(d=>days[d-1]).join(" "),period(j),
+            c.channels.length?"Cámaras "+c.channels.join(", "):"Sin cámaras asignadas"].filter(Boolean).join(" · ")));
+        }
+        if(slots.childElementCount)box.append(slots);
+      }
       box.append(el("small",description(item)),actions);
       list.append(box);
     }
@@ -186,7 +198,7 @@ export async function management(root,signal,expired,username,section="journeys"
     if(tab==="courses"){
       checks(form,"Jornadas del curso","journeyIds",data.journeys.map(j=>[j.id,slot(j)]),scheduleIds(row));
       checks(form,"Cámaras permitidas para el curso","channels",channels.map(n=>[n,"Cámara "+n]),row?.channels);
-      form.append(el("small","Estos permisos se aplicarán al habilitar el acceso familiar."));
+      form.append(el("small","Los apoderados solo verán estas cámaras durante la jornada de cada estudiante."));
     }
     if(tab==="students"){
       const course=field(form,"Curso o grupo","courseId",row?.courseId,"text",data.courses);
@@ -215,7 +227,13 @@ export async function management(root,signal,expired,username,section="journeys"
       name.pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,47}";
       field(form,"Apoderado","parentId",row?.parentId,"text",data.parents.filter(p=>!items.some(u=>u.parentId===p.id && u.id!==row?.id)).map(p=>({id:p.id,name:p.name+" · "+p.email})));
       checks(form,"Estado","paused",[[1,"Suspendido"]],row?.paused?[1]:[]);
-      form.append(el("small","Solo se registra el usuario. El inicio de sesión de familias sigue desactivado."));
+      for(const [key,label] of [["newKey","Clave familiar"],["confirmKey","Repite la clave"]]){
+        const input=field(form,label,key,"","password");
+        input.minLength=14;
+        input.autocomplete="new-password";
+        input.required=false;
+      }
+      form.append(el("small","Usa 14 caracteres o más para habilitar la cuenta o cambiar la clave. Deja ambos campos vacíos para conservar el acceso actual. Al cambiar de usuario o apoderado se requiere una nueva clave."));
     }
     const actions=el("div",undefined,"kh-actions");
     actions.append(el("button",row?"Guardar cambios":"Guardar","button button-primary"));
@@ -226,7 +244,20 @@ export async function management(root,signal,expired,username,section="journeys"
       const fd=new FormData(form);
       const item={...Object.fromEntries(fd),id:row?.id??crypto.randomUUID()};
       if(tab==="parents")item.studentIds=fd.getAll("studentIds");
-      if(tab==="users")item.paused=fd.has("paused");
+      let activate;
+      if(tab==="users"){
+        item.paused=fd.has("paused");
+        const {newKey,confirmKey}=item;
+        delete item.newKey;
+        delete item.confirmKey;
+        if(newKey!==confirmKey)return message("Las claves no coinciden.");
+        if(newKey){
+          if(newKey.trim().length<14)return message("La clave debe tener al menos 14 caracteres.");
+          activate={id:item.id,password:newKey};
+        }else if(row&&state.enabled?.includes(row.id)&&(item.name.toLowerCase()!==row.name||item.parentId!==row.parentId)){
+          return message("Asigna una nueva clave para cambiar el usuario o el apoderado.");
+        }
+      }
       if(tab==="journeys"){
         item.days=fd.getAll("days").map(Number);
         if(!item.days.length||item.end<=item.start)return message("Selecciona los días y una hora de término posterior al inicio.");
@@ -241,7 +272,7 @@ export async function management(root,signal,expired,username,section="journeys"
           return message("Hay estudiantes inscritos en una jornada que quitaste. Cambia su inscripción primero.");
         }
       }
-      save({...data,[tab]:row?items.map(i=>i.id===row.id?item:i):[...items,item]});
+      save({...data,[tab]:row?items.map(i=>i.id===row.id?item:i):[...items,item]},activate);
     });
   }
   for(const [key,title] of Object.entries(titles)){
