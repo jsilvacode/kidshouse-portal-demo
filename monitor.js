@@ -63,10 +63,11 @@ async function start(card,request,delayMs=0) {
     card.timer=setTimeout(()=>retry(card),Math.min(60000,5000*2**Math.min(4,card.failures++)));
   };
   try {
-    const [Player,{appToken,domain,sources}]=await Promise.all([loadSdk(),request]);
+    const [Player,{appToken,domain,sources,watermark}]=await Promise.all([loadSdk(),request]);
     if(!active())return;
     if(delayMs) await delay(delayMs);
     if(!active())return;
+    card.viewer=watermark;
     const source=sources.find(s=>s.channel===card.channel);
     if(!source)return failed();
     const mount=document.createElement("div");
@@ -144,6 +145,12 @@ for(const channel of [3,4,5,6,7,8,10]) {
 }
 window.addEventListener("offline",()=>{for(const card of cards.values())status(card,"Sin señal");});
 window.addEventListener("online",()=>{for(const card of cards.values())retry(card);});
+const watermarkClock=new Intl.DateTimeFormat("es-CL",{timeZone:"America/Santiago",dateStyle:"short",timeStyle:"medium"});
+const marks=setInterval(()=>{
+  for(const c of cards.values())if(c.viewer)c.slot.dataset.mark=c.viewer+" · "+watermarkClock.format(new Date());
+},1000);
+window.addEventListener("pagehide",()=>clearInterval(marks));
+channels.addEventListener("contextmenu",e=>e.preventDefault());
 const first=requestSources();
 let index=0;
 for(const card of cards.values())start(card,first,800*index++);

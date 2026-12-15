@@ -33,6 +33,7 @@
     {
       "source": "/(.*)",
       "headers": [
+        {"key":"Permissions-Policy","value":"display-capture=(), camera=(), microphone=()"},
         {
           "key": "Referrer-Policy",
           "value": "same-origin"
@@ -103,6 +104,7 @@
   ],
   "functions": {
     "api/camaras.js": {
+      "supportsCancellation": true,
       "maxDuration": 150,
       "includeFiles": "node_modules/{@sparticuz/chromium/bin/**,ezuikit-js/ezuikit.js,ezuikit-js/ezuikit_static/**}"
     }

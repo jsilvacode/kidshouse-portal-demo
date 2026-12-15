@@ -2,6 +2,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@vercel/functions": "4.0.1",
     "hls.js": "1.6.16",
     "ezuikit-js": "9.0.27",
     "@sparticuz/chromium": "158.0.1",

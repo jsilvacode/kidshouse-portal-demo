@@ -130,9 +130,10 @@ function watch(state) {
   entry.hidden = true;
   viewer.hidden = logout.hidden = false;
   if(mode!=="operator")byId("title").focus();
-  expiry = setTimeout(() => signIn("La sesión terminó. Vuelve a ingresar."), Math.max(0, until - (state.now??Date.now())));
+  const ended=()=>signIn(mode==="family"?"Tu sesión terminó. Si tienes una jornada activa, vuelve a ingresar.":"La sesión terminó. Vuelve a ingresar.");
+  expiry = setTimeout(ended, Math.max(0, until - (state.now??Date.now())));
   if(mode==="family"){
-    familyViewer(channels,current.signal,state,()=>signIn("La sesión terminó. Vuelve a ingresar."));
+    familyViewer(channels,current.signal,state,ended);
     return;
   }
   if (mode === "operator") {
@@ -247,16 +248,60 @@ const post = (query, body) => fetch(api + query, {
   signal: AbortSignal.timeout(30000)
 });
 
+const factor=byId("factor"),otp=login.elements.otp;
+let setup,setupTimer;
+function resetLogin(){
+  clearTimeout(setupTimer);
+  setup=undefined;
+  login.reset();
+  otp.disabled=true;
+  otp.required=false;
+  factor.hidden=true;
+  byId("setup-key").textContent="";
+  login.elements.username.readOnly=login.elements.password.readOnly=false;
+  login.querySelector('[type="submit"]').textContent="Ingresar";
+}
+byId("cancel-factor").onclick=()=>{resetLogin();notice("");};
+window.addEventListener("pagehide",resetLogin);
 login.addEventListener("submit", async event => {
   event.preventDefault();
-  const button = login.querySelector("button");
+  const button = login.querySelector('[type="submit"]');
   button.disabled = true;
+  byId("cancel-factor").disabled=true;
   try {
-    const result = await post("", Object.fromEntries(new FormData(login)));
-    if (result.ok) return watch(await result.json());
+    const result = await post("", {...Object.fromEntries(new FormData(login)),setup});
+    if(result.status===202){
+      const challenge=await result.json();
+      setup=challenge.setup;
+      factor.hidden=false;
+      byId("setup-guide").hidden=!setup;
+      byId("setup-key").textContent=challenge.seed||"";
+      otp.disabled=false;
+      otp.required=true;
+      login.elements.username.readOnly=login.elements.password.readOnly=true;
+      button.textContent="Verificar e ingresar";
+      notice(setup?"Configura la verificación en dos pasos en los próximos cinco minutos.":"Ingresa tu código de seis dígitos.");
+      otp.focus();
+      setupTimer=setTimeout(()=>{resetLogin();notice("La verificación venció. Vuelve a ingresar.");},300000);
+      return;
+    }
+    if (result.ok){resetLogin();return watch(await result.json());}
+    if(result.status===401&&!factor.hidden){
+      otp.value="";otp.focus();
+      return notice("Código inválido o ya utilizado. Prueba con el siguiente código.");
+    }
+    resetLogin();
+    if (result.status===409) {
+      const {reason}=await result.json();
+      return notice(reason==="session_active"
+        ?"Ya tienes una sesión abierta. Cierra sesión en el otro navegador o dispositivo, o espera a que termine."
+        :"Hubo otro intento de ingreso. Vuelve a intentarlo.");
+    }
+    if (result.status===403 && (await result.json()).reason==="outside_schedule")
+      return notice("No tienes una jornada activa. Puedes ingresar cuando comience tu horario de cámaras.");
     notice(result.status === 429 ? "Demasiados intentos. Vuelve a intentarlo en diez minutos." : result.status === 401 ? "Revisa el usuario y la contraseña del portal." : "Ingreso no disponible. Inténtalo más tarde.");
   } catch { notice("No se pudo iniciar sesión. Comprueba tu conexión."); }
-  finally { login.reset(); button.disabled = false; }
+  finally {button.disabled=false;byId("cancel-factor").disabled=false;}
 });
 
 logout.addEventListener("click", async () => {

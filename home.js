@@ -28,6 +28,8 @@ export function dashboard(root,signal,expired) {
     if(!records)return;
     const today=todaySchedule(records.journeys,now);
     list.replaceChildren();
+    const closure=records.closures?.find(c=>c.date===localDate.format(now));
+    if(closure){list.textContent=closure.name+" · Sin acceso familiar hoy.";return;}
     if(!today.length){
       list.textContent=records.journeys.length?"Hoy no hay jornadas programadas.":"Aún no hay jornadas creadas.";
       return;

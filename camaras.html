@@ -57,7 +57,16 @@
               <label class="field">Contraseña del portal
                 <input name="password" type="password" autocomplete="current-password" maxlength="256" required>
               </label>
+              <div id="factor" hidden>
+                <p id="setup-guide" hidden>En tu aplicación de autenticación agrega Kids House con esta clave temporal de configuración. Elige códigos por tiempo. Guarda una copia privada de la clave para recuperar tu acceso.</p>
+                <code id="setup-key"></code>
+                <label class="field">Código del autenticador
+                  <input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" disabled>
+                </label>
+                <button type="button" class="text-action" id="cancel-factor">Volver al ingreso</button>
+              </div>
               <button class="button button-primary" type="submit">Ingresar</button>
+              <small>Acceso personal y privado. No captures, grabes ni compartas imágenes. El portal registra los accesos y el uso de las cámaras.</small>
             </form>
             <div id="fallback" hidden>
               <button class="text-action" type="button" id="retry">Volver a comprobar</button>

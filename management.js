@@ -1,4 +1,6 @@
-const titles={journeys:"Jornadas",courses:"Cursos y permisos",students:"Estudiantes",parents:"Apoderados",users:"Usuarios",profile:"Mi clave"};
+const titles={journeys:"Jornadas",courses:"Cursos y permisos",students:"Estudiantes",parents:"Apoderados",users:"Usuarios",closures:"Calendario",activity:"Actividad",profile:"Mi clave"};
+const today=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Santiago",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const dateText=date=>date.split("-").reverse().join("/");
 const labels={journeys:"jornada",courses:"curso",students:"estudiante",parents:"apoderado",users:"usuario"};
 const days=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"];
 const channels=[3,4,5,6,7,8,10];
@@ -60,7 +62,7 @@ export async function management(root,signal,expired,username,section="journeys"
       headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined,
       signal:AbortSignal.any([signal,AbortSignal.timeout(14000)])});
     if(signal.aborted)throw Error();
-    if(res.status===401 && path==="plan")expired();
+    if(res.status===401 && path!=="password")expired();
     if(!res.ok)throw Error(res.status===409?"Otra persona cambió los datos. Actualiza antes de editar.":
       res.status===422?"Revisa los datos. No se admiten duplicados ni eliminar registros que están en uso.":
       path==="password"?"Comprueba la clave actual y usa una nueva de al menos 14 caracteres.":"No se pudo consultar el servidor.");
@@ -100,7 +102,7 @@ export async function management(root,signal,expired,username,section="journeys"
     switch(tab){
       case "journeys":return [item.start+" – "+item.end,item.days.join()==="1,2,3,4,5"?"Lunes a viernes":item.days.map(n=>days[n-1]).join(", "),period(item)].filter(Boolean).join(" · ");
       case "courses":return item.channels.length?"Cámaras "+item.channels.join(", "):"Sin cámaras asignadas";
-      case "students":return lookup("courses",item.courseId)+" · "+lookup("journeys",item.journeyId);
+      case "students":return lookup("courses",item.courseId)+" · "+lookup("journeys",item.journeyId)+(item.blocked?" · Acceso suspendido":item.absent?.includes(today())?" · Ausente hoy":"");
       case "parents":return item.email+" · "+(item.studentIds.map(id=>lookup("students",id)).join(", ")||"Sin estudiantes");
       case "users":return lookup("parents",item.parentId)+(item.paused?" · Suspendido":state.enabled?.includes(item.id)?" · Habilitado según matrícula":" · Sin clave");
     }
@@ -125,6 +127,48 @@ export async function management(root,signal,expired,username,section="journeys"
       finally{busy=false;form.reset();}
     };
   }
+  function calendar(form,data){
+    form.append(el("h3","Feriados y cierres"),el("p","Estas fechas bloquean las cámaras de todas las familias durante el día completo en Chile."));
+    const when=field(form,"Fecha","date",today(),"date");
+    const reason=field(form,"Motivo","name","Feriado");
+    form.append(el("button","Agregar cierre","button button-primary"));
+    const list=el("div",undefined,"kh-list");
+    content.append(list);
+    list.append(el("h3","Fechas sin acceso"));
+    const current=data.closures??[];
+    if(!current.length)list.append(el("p","Sin cierres registrados."));
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(current.some(c=>c.date===when.value))return message("Esta fecha ya está bloqueada.");
+      if(when.value===today()&&!confirm("¿Cerrar hoy el acceso de todas las familias?"))return;
+      save({...data,closures:[...current,{date:when.value,name:reason.value}]});
+    };
+    for(const c of current){
+      const box=el("article");
+      box.append(el("strong",dateText(c.date)+" · "+c.name),button("Quitar cierre",()=>{
+        if(confirm("¿Quitar el cierre del "+dateText(c.date)+"?"))save({...data,closures:current.filter(i=>i.date!==c.date)});
+      }));
+      list.append(box);
+    }
+  }
+  async function activity(form){
+    form.classList.add("kh-wide");
+    form.append(el("h3","Actividad reciente"),el("small","Últimos 150 registros de hasta 30 días · Hora de Chile. Cada renovación de video genera un tramo."));
+    const list=el("div",undefined,"kh-list");
+    form.append(list);
+    const events={login:"Ingreso",plan:"Actualización de registros",revoke:"Cierre remoto",watch:"Video familiar",monitor:"Monitor administrativo"};
+    try{
+      const result=await api("activity");
+      if(!result.events.length)list.append(el("p","Aún no se registran accesos."));
+      for(const r of result.events){
+        const box=el("article");
+        const time=new Date(r.atStart??r.at).toLocaleString("es-CL",{timeZone:"America/Santiago"});
+        box.append(el("strong",r.actor+" · "+events[r.event]),el("small",[time,r.target,r.channel?"Cámara "+r.channel:null,
+          r.channels?"Cámaras "+r.channels.join(", "):null,r.seconds!=null?r.seconds+" s":null].filter(Boolean).join(" · ")));
+        list.append(box);
+      }
+    }catch{list.textContent="No se pudo consultar el registro de actividad.";}
+  }
   function render(row=null){
     if(signal.aborted || !state)return;
     const data=state.data;
@@ -133,6 +177,8 @@ export async function management(root,signal,expired,username,section="journeys"
     const form=el("form",undefined,"kh-editor");
     content.replaceChildren(form);
     if(tab==="profile")return profile(form);
+    if(tab==="closures")return calendar(form,data);
+    if(tab==="activity")return void activity(form);
     const list=el("div",undefined,"kh-list");
     content.append(list);
     const items=data[tab];
@@ -153,6 +199,22 @@ export async function management(root,signal,expired,username,section="journeys"
         actions.replaceChildren(ok,button("Cancelar",()=>render(row)));
       });
       actions.append(edit,remove);
+      if(tab==="users"&&state.enabled.includes(item.id)){
+        actions.append(button("Cerrar sesión",async()=>{
+          if(busy||!confirm("¿Cerrar la sesión de "+item.name+"? Podrá volver a ingresar durante su jornada."))return;
+          busy=true;
+          try{await api("revoke",{id:item.id});message("Sesión revocada. El visor se detendrá en la próxima comprobación.");}
+          catch(e){message(e.message);}finally{busy=false;}
+        }));
+      }
+      if(tab==="students"){
+        const date=today(),absent=item.absent??[],missing=absent.includes(date);
+        actions.append(button(missing?"Restablecer hoy":"Ausente hoy",()=>{
+          if(busy||!confirm((missing?"¿Restablecer el acceso de hoy por la matrícula de ":"¿Bloquear por hoy las cámaras asociadas a ")+item.name+"?"))return;
+          const dates=missing?absent.filter(d=>d!==date):[...absent,date];
+          save({...data,students:items.map(s=>s.id===item.id?{...s,absent:dates}:s)});
+        }));
+      }
       box.append(el("strong",item.name));
       if(tab==="courses"){
         const slots=el("ul",undefined,"kh-slots");
@@ -201,6 +263,16 @@ export async function management(root,signal,expired,username,section="journeys"
       form.append(el("small","Los apoderados solo verán estas cámaras durante la jornada de cada estudiante."));
     }
     if(tab==="students"){
+      checks(form,"Acceso por matrícula","blocked",[[1,"Suspender hasta reactivar"]],row?.blocked?[1]:[]);
+      const dates=new Set(row?.absent??[]);
+      const date=field(form,"Día de ausencia","absenceDate",today(),"date");
+      date.required=false;
+      const absences=el("div",undefined,"kh-actions");
+      const showDates=()=>absences.replaceChildren(...[...dates].sort().map(d=>button(dateText(d)+" · Quitar",()=>{dates.delete(d);showDates();})));
+      form.append(button("Añadir día sin acceso",()=>{if(date.value&&date.checkValidity()){dates.add(date.value);showDates();}}),absences,
+        el("small","Guarda los cambios para aplicar las ausencias. Los demás estudiantes conservan su horario."));
+      form.absenceDays=dates;
+      showDates();
       const course=field(form,"Curso o grupo","courseId",row?.courseId,"text",data.courses);
       const journey=field(form,"Jornada","journeyId","","text",[]);
       const hint=el("small");
@@ -244,6 +316,11 @@ export async function management(root,signal,expired,username,section="journeys"
       const fd=new FormData(form);
       const item={...Object.fromEntries(fd),id:row?.id??crypto.randomUUID()};
       if(tab==="parents")item.studentIds=fd.getAll("studentIds");
+      if(tab==="students"){
+        item.blocked=fd.has("blocked");
+        item.absent=[...form.absenceDays];
+        delete item.absenceDate;
+      }
       let activate;
       if(tab==="users"){
         item.paused=fd.has("paused");
